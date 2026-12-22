@@ -298,6 +298,18 @@ describe.skipIf(!setUrl)('transactions', () => {
 });
 
 describe.skipIf(!singleUrl)('a single server', () => {
+  it('logs verify at debug, because health checks call it often', async () => {
+    const levels = async (level: 'info' | 'debug') => {
+      const output = memoryOutput({ level });
+      const logged = createMongoClient({ ...single, logger: createLogger({ app: 'test', outputs: [output] }) });
+      await logged.verify();
+      await logged.close();
+      return output.records.map((record) => [record.operation, record.level]);
+    };
+    expect(await levels('info')).toEqual([]);
+    expect(await levels('debug')).toEqual([['mongo.verify', 'debug']]);
+  });
+
   it('has no transactions, and says so before the work starts', async () => {
     const client = createMongoClient(single);
     expect(await client.supportsTransactions()).toBe(false);

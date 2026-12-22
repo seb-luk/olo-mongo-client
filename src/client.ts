@@ -381,7 +381,8 @@ export function createMongoClient(options: MongoClientOptions): MongoClient {
       ),
 
     verify: () =>
-      logger.run('mongo.verify', async () => {
+      // A health check calls it every few seconds, which would fill the log.
+      logger.run('mongo.verify', { level: 'debug' }, async () => {
         const { version } = await send(async () => {
           // Needs a login if the server has logins, unlike the version.
           await driver.db(database).listCollections({}, { nameOnly: true, authorizedCollections: true }).toArray();

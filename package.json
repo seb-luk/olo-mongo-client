@@ -1,6 +1,6 @@
 {
   "name": "olo-mongo-client",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reads and writes documents in the newest MongoDB and returns plain data",
   "license": "MIT",
   "author": "Sebastian Luksic",

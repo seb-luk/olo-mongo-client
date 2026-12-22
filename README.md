@@ -39,6 +39,8 @@ const notes = await mongo.find('notes', { about: 'sam' }, { fields: ['text'], so
 
 The client connects with the first step. Call `verify` when your app starts, to find a wrong address or login early. Without `shutdown`, call `close` when your app stops.
 
+`verify` also suits a health check, for example with [`olo-system-health`](https://github.com/seb-luk/olo-system-health): `health.check('mongodb', () => mongo.verify())`. It logs at `debug`, so frequent checks don't fill the log.
+
 The log contains the names of collections and of the fields in a filter, but no values.
 
 ## Find documents
