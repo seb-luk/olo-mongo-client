@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.lib.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "paths": {
+      "olo-logger": ["../../dist/packages/olo-logger/index.d.ts"],
+      "olo-platform": ["../../dist/packages/olo-platform/index.d.ts"],
+      "olo-shutdown": ["../../dist/packages/olo-shutdown/index.d.ts"]
+    }
+  }
+}

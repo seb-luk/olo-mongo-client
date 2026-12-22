@@ -1,0 +1,73 @@
+name: Publish to NPM
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  publish:
+    name: Build, Test & Publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # Trusted publishing: npm accepts the workflow's identity instead of a token
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26 # Matches the monorepo's .nvmrc. Trusted publishing needs npm 11.5.1 or newer
+          registry-url: 'https://registry.npmjs.org'
+
+      # The same databases as compose.yaml in the monorepo. They hold only test data, and the passwords are no secrets.
+      - name: Start test databases
+        run: |
+          # A replica set with one server, because only replica sets have transactions.
+          # The driver connects to the address that the server names, so the port is the same inside and outside.
+          # The health check starts the replica set the first time, and passes as soon as the server accepts writes.
+          docker run --detach --name mongo --publish 127.0.0.1:17017:17017 \
+            --health-cmd "mongosh --quiet --port 17017 --eval \"try { rs.status() } catch { rs.initiate({ _id: 'olo', members: [{ _id: 0, host: 'localhost:17017' }] }) }; if (!db.hello().isWritablePrimary) quit(1)\"" \
+            --health-interval 3s --health-timeout 10s --health-retries 40 \
+            mongo:9.0 --replSet olo --port 17017 --bind_ip_all --wiredTigerCacheSizeGB 0.25
+          # A single server with a login. It has no transactions.
+          docker run --detach --name mongo-single --publish 127.0.0.1:17018:27017 \
+            --env MONGO_INITDB_ROOT_USERNAME=olo \
+            --env MONGO_INITDB_ROOT_PASSWORD=olo-test-only \
+            --health-cmd "mongosh --quiet -u olo -p olo-test-only --eval 'db.hello().ok'" \
+            --health-interval 3s --health-timeout 10s --health-retries 40 \
+            mongo:9.0 --wiredTigerCacheSizeGB 0.25
+
+      - name: Wait for the test databases
+        run: |
+          for name in mongo mongo-single; do
+            until [ "$(docker inspect --format '{{.State.Health.Status}}' "$name")" = healthy ]; do
+              if [ "$(docker inspect --format '{{.State.Health.Status}}' "$name")" = unhealthy ]; then
+                docker logs "$name"
+                exit 1
+              fi
+              sleep 2
+            done
+          done
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Check types
+        run: npm run typecheck
+
+      # With CI set, the specs fail instead of skipping when an address is missing.
+      - name: Run test suite
+        run: npm test
+        env:
+          MONGO_TEST_URL: mongodb://localhost:17017
+          MONGO_SINGLE_TEST_URL: mongodb://localhost:17018
+
+      - name: Build package
+        run: npm run build
+
+      - name: Publish to NPM with Provenance
+        run: npm publish --provenance --access public
